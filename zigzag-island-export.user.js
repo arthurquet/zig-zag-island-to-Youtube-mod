@@ -1,11 +1,13 @@
 // ==UserScript==
 // @name         zig~zag island YouTube export
 // @namespace    karomm
-// @version      1.0.0
-// @description  Exports a zig-zag.fm island as YouTube links (.txt) or opens it on YouTube, no sign-in needed.
+// @version      1.1.0
+// @description  Exports a zig-zag.fm island as YouTube links (.txt) or opens it in YouTube Music.
 // @match        https://zig-zag.fm/*
 // @match        https://www.zig-zag.fm/*
-// @grant        none
+// @grant        unsafeWindow
+// @grant        GM_xmlhttpRequest
+// @connect      www.youtube.com
 // @run-at       document-start
 // @noframes
 // ==/UserScript==
@@ -14,12 +16,12 @@
   'use strict';
   const PAGE = 24;
 
-  const pageFetch = window.fetch;
-  const realFetch = pageFetch.bind(window);
+  const pageFetch = unsafeWindow.fetch;
+  const realFetch = pageFetch.bind(unsafeWindow);
   let seen = { headers: {}, credentials: 'same-origin', sort: null, id: null };
   let busy = false;
 
-  window.fetch = function (input, init) {
+  unsafeWindow.fetch = function (input, init) {
     try {
       const url = new URL(input?.url ?? input, location.href);
       if (url.origin === location.origin && url.pathname.startsWith('/api/v2/playlists/')) {
@@ -29,7 +31,7 @@
         if (id) { seen.id = id; seen.sort = url.searchParams.get('sort'); }
       }
     } catch (e) {}
-    return pageFetch.apply(window, arguments);
+    return pageFetch.apply(unsafeWindow, arguments);
   };
 
   const islandId = () => location.pathname.match(/^\/playlist\/(\d+)/)?.[1];
@@ -164,6 +166,23 @@
     modal.show(el('div', 'zz-note', `${island.name}: ${count}/${island.total} links`), area, row);
   }
 
+  function musicUrl(youtubeUrl) {
+    return new Promise(resolve => {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: youtubeUrl,
+        timeout: 15000,
+        onload: res => {
+          const list = res.finalUrl?.match(/[?&]list=([\w-]+)/)?.[1];
+          const video = res.finalUrl?.match(/[?&]v=([\w-]{11})/)?.[1];
+          resolve(list && video ? `https://music.youtube.com/watch?v=${video}&list=${list}` : null);
+        },
+        onerror: () => resolve(null),
+        ontimeout: () => resolve(null),
+      });
+    });
+  }
+
   async function openPlaylist(id, modal) {
     const island = await loadIsland(id, modal.status);
     const videos = [...new Set(island.tracks
@@ -173,13 +192,16 @@
     const nodes = [el('div', '', `${island.name}: ${videos.length}/${island.total} videos`), el('div', 'zz-rule')];
     for (let i = 0; i < videos.length; i += 50) {
       const part = videos.slice(i, i + 50);
-      const link = el('a', 'zz-btn', `▶ Open on YouTube (${i + 1}–${i + part.length})`);
-      link.href = `https://www.youtube.com/watch_videos?video_ids=${part.join(',')}`;
+      modal.status(`Preparing playlist ${i / 50 + 1}/${Math.ceil(videos.length / 50)}…`);
+      const fallback = `https://www.youtube.com/watch_videos?video_ids=${part.join(',')}`;
+      const music = await musicUrl(fallback);
+      const link = el('a', 'zz-btn', `▶ Open on ${music ? 'YouTube Music' : 'YouTube'} (${i + 1}–${i + part.length})`);
+      link.href = music ?? fallback;
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       nodes.push(link);
     }
-    nodes.push(el('div', 'zz-note', 'Temporary YouTube playlists, 50 videos max each.'));
+    nodes.push(el('div', 'zz-note', 'Temporary playlists, 50 tracks max each. In YouTube Music, sign in and click Save to keep them.'));
     modal.show(...nodes);
   }
 
