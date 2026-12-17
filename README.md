@@ -1,6 +1,7 @@
 # zig-zag-island-to-Youtube
 
-Exports a zig~zag island as YouTube links (.txt) or opens it on YouTube, no sign-in needed.
+Exports a zig~zag island as YouTube links (.txt) or opens it on YouTube Music, no sign-in needed.
+> It does not open within YouTube itself, as it is not possible to save an entire playlist there; instead, it is handled through YouTube Music, where you can save the playlist in its entirety. This playlist will then also be visible on your YouTube account, provided you use the same account.
 
 ## Installation
 
